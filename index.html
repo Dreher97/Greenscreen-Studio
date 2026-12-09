@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Greenscreen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1f3b">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<title>Greenscreen-Studio</title>
+<meta name="claude:search" content="Greenscreen-Studio ist eine kindgerechte Web-App für Greenscreen-Fotos, Filme und Stop-Motion-Filme mit der Gerätekamera. Man wählt einen Hintergrund wie Weltall, Strand oder Unterwasser, nimmt auf und speichert in einer Galerie auf dem Gerät. Grosse, bunte Knöpfe auf dunkelblauem Grund, ähnlich einer Foto-Booth- oder Trickfilm-App für die Primarschule.">
+<style>
+  :root{
+    --bg:#1b1f3b; --panel:#262b52; --panel2:#30366a; --text:#fff; --muted:#c8cbef;
+    --green:#2ecc71; --red:#ff4d5e; --yellow:#ffd23f; --blue:#3fa9ff;
+    --r:22px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;
+       font-size:18px;user-select:none;-webkit-user-select:none}
+  html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+  body{overscroll-behavior:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+       padding-bottom:env(safe-area-inset-bottom)}
+  button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+  header{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;gap:10px}
+  /* iPad quer: Bühne so gross wie möglich, ohne dass die Knöpfe unter den Rand rutschen */
+  header{flex-wrap:wrap;position:sticky;top:0;z-index:20;background:var(--bg)}
+  h1{font-size:clamp(20px,3vw,28px);margin:0;white-space:nowrap}
+  .topBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  .pill{background:var(--panel2);padding:10px 18px;border-radius:999px;font-weight:700;white-space:nowrap}
+  .pill:active{transform:scale(.96)}
+  .pill.open{background:var(--yellow);color:#222}
+  #count{background:var(--yellow);color:#222;border-radius:999px;padding:1px 9px;margin-left:4px;font-size:15px}
+  .drop{position:fixed;right:max(12px, env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));z-index:30;
+        width:min(560px,94vw);max-height:calc(100vh - 90px - env(safe-area-inset-top));overflow-y:auto;
+        box-shadow:0 12px 40px rgba(0,0,0,.55);border:2px solid var(--panel2)}
+
+  main{display:block;padding:0 14px 20px;max-width:1300px;margin:0 auto}
+
+  /* Breite wird per JavaScript (fitStage) an die Bildschirmhöhe angepasst */
+  #stage{position:relative;width:100%;margin:0 auto;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:#000;
+         box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  #out{width:100%;height:100%;display:block}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+  #start{background:rgba(20,22,50,.82)}
+  #start ol{text-align:left;max-width:520px;line-height:1.5;color:var(--muted);padding-left:24px}
+  .big{background:var(--green);color:#fff;font-size:clamp(22px,3.5vw,32px);font-weight:800;padding:18px 34px;border-radius:999px;
+       box-shadow:0 6px 0 #1e9c55}
+  .big:active{transform:translateY(4px);box-shadow:0 2px 0 #1e9c55}
+  #err{color:#ffb3ba;max-width:520px}
+  #countdown{font-size:clamp(90px,20vw,200px);font-weight:900;text-shadow:0 6px 20px rgba(0,0,0,.6);pointer-events:none}
+  #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+  #recBadge{position:absolute;top:14px;left:14px;background:var(--red);padding:6px 14px;border-radius:999px;font-weight:800;
+            animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.6}}
+  #noGreen{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(92%,640px);text-align:center;
+            background:rgba(20,22,50,.88);border:2px solid var(--yellow);padding:10px 14px;border-radius:18px;font-weight:700;font-size:16px}
+  #noGreen .btn{font-size:15px;padding:8px 12px;margin-top:6px}
+  #pickHint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--yellow);color:#222;
+            padding:8px 18px;border-radius:999px;font-weight:800;pointer-events:none}
+  .hidden{display:none!important}
+
+  #controls{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:14px}
+  .ctl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:26px;
+       min-width:110px;height:100px;font-size:40px;font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+  .ctl span{font-size:17px}
+  .ctl:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+  .ctl:disabled{opacity:.4}
+  .photo{background:var(--blue)} .rec{background:var(--red)} .small{background:var(--panel2);min-width:96px;font-size:32px}
+  .rec.on{background:#fff;color:var(--red)}
+
+  .card{background:var(--panel);border-radius:var(--r);padding:14px}
+  .card h2{font-size:19px;margin:0 0 10px}
+  #bgList{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+  .bg{position:relative;border-radius:14px;overflow:hidden;background:#111;aspect-ratio:16/9;outline:4px solid transparent;padding:0}
+  .bg.active{outline-color:var(--yellow)}
+  .bg canvas,.bg img{width:100%;height:100%;object-fit:cover;display:block}
+  .bg .lbl{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);font-size:14px;font-weight:700;padding:3px 0}
+  .bg.add{background:var(--panel2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30px}
+  .bg.add .lbl{position:static;background:none}
+  .bg .del{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);border-radius:999px;width:28px;height:28px;font-size:15px;line-height:28px}
+
+  #settings label{display:block;margin:10px 0;font-weight:700}
+  #settings input[type=range]{width:100%;height:34px;accent-color:var(--green)}
+  #settings input[type=checkbox]{width:24px;height:24px;vertical-align:middle;margin-right:8px;accent-color:var(--green)}
+  .btn{background:var(--panel2);padding:10px 16px;border-radius:14px;font-weight:700;margin:4px 6px 0 0}
+  .btn:active{transform:scale(.96)}
+  .tip{color:var(--muted);font-size:15px;line-height:1.4}
+
+  dialog{border:0;border-radius:var(--r);background:var(--panel);color:var(--text);padding:0;width:min(1000px,94vw);max-height:90vh}
+  dialog::backdrop{background:rgba(0,0,0,.7)}
+  .dlgHead{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;position:sticky;top:0;background:var(--panel);z-index:2}
+  .dlgHead h2{margin:0;font-size:22px}
+  #galGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;padding:0 18px 18px}
+  .item{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9;padding:0}
+  .item img{width:100%;height:100%;object-fit:cover;display:block}
+  .item .badge{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);border-radius:999px;padding:2px 10px;font-size:14px;font-weight:700}
+  #galEmpty{padding:10px 18px 30px;color:var(--muted)}
+  #viewMedia{padding:0 18px;display:flex;justify-content:center}
+  #viewMedia img,#viewMedia video{max-width:100%;max-height:62vh;border-radius:14px;background:#000}
+  /* Langes Drücken auf das Foto muss das iPad-Menü «Zu Fotos hinzufügen» öffnen dürfen */
+  #viewMedia img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;pointer-events:auto}
+  #viewMedia img.pulse{animation:pulse 1s ease 3}
+  @keyframes pulse{50%{box-shadow:0 0 0 8px var(--yellow)}}
+  #viewBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:16px 18px 20px}
+  #viewBtns .btn{font-size:19px;padding:14px 22px}
+  .danger{background:var(--red)!important}
+
+  .sm{background:#9b59ff}
+  .small span{font-size:15px}
+  #smStrip{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 10px;min-height:96px;scroll-behavior:smooth}
+  .frame{flex:0 0 auto;position:relative;width:128px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;padding:0;
+         outline:4px solid transparent;background:#000}
+  .frame img{width:100%;height:100%;object-fit:cover;display:block}
+  .frame .no{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.65);border-radius:999px;padding:0 8px;font-size:13px;font-weight:800}
+  .frame.sel{outline-color:var(--yellow)}
+  .frame.now{outline-color:var(--green)}
+  #smEmpty{color:var(--muted);font-size:15px;align-self:center;padding-left:6px}
+  #smPanel .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:6px}
+  #smPanel label{font-weight:700}
+  #smPanel input[type=checkbox]{width:24px;height:24px;vertical-align:middle;margin-right:6px;accent-color:var(--green)}
+  #smPanel input[type=range]{width:220px;height:34px;vertical-align:middle;accent-color:#9b59ff}
+  #smBusy{background:rgba(20,22,50,.55);font-size:clamp(22px,4vw,34px);font-weight:900;pointer-events:none}
+  #smBadge{position:absolute;top:14px;right:14px;background:#9b59ff;padding:6px 14px;border-radius:999px;font-weight:800}
+
+  #pvWrap{position:relative;padding:0 18px}
+  #pv{width:100%;aspect-ratio:16/9;border-radius:14px;background:#000;display:block}
+  #pvInfo{position:absolute;top:10px;left:30px;background:rgba(0,0,0,.65);border-radius:999px;padding:4px 12px;font-weight:800}
+  #pvCtl{padding:12px 18px 20px}
+  #pvCtl .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px}
+  #pvSeek{width:100%;height:34px;accent-color:var(--yellow)}
+  #pvCtl input[type=checkbox]{width:24px;height:24px;vertical-align:middle;margin-right:6px;accent-color:var(--green)}
+  #pvFps{width:200px;height:34px;vertical-align:middle;accent-color:#9b59ff}
+  #pvCtl .btn{font-size:19px;padding:12px 20px}
+
+  #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(120px);background:var(--green);
+         padding:14px 26px;border-radius:999px;font-weight:800;font-size:20px;transition:transform .3s;z-index:50;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Greenscreen-Studio</h1>
+  <div class="topBtns">
+    <button id="btnBg" class="pill">🌄 Hintergrund ▾</button>
+    <button id="btnSettings" class="pill">⚙️ Einstellungen ▾</button>
+    <button id="btnGallery" class="pill">🖼️ Galerie <span id="count">0</span></button>
+  </div>
+</header>
+
+<section id="bgDrop" class="card drop hidden">
+  <h2>🌄 Hintergrund wählen</h2>
+  <div id="bgList"></div>
+</section>
+
+<section id="settings" class="card drop hidden">
+  <h2>⚙️ Einstellungen</h2>
+  <label>Wie viel Grün entfernen?
+    <input type="range" id="tol" min="10" max="120" value="50"></label>
+  <label>Weiche Kanten
+    <input type="range" id="soft" min="2" max="70" value="22"></label>
+  <label><input type="checkbox" id="mirror" checked>Bild spiegeln (Selfie-Kamera)</label>
+  <label><input type="checkbox" id="timer" checked>Foto mit Countdown 3‑2‑1</label>
+  <button id="btnPick" class="btn">🎯 Wandfarbe antippen</button>
+  <button id="btnReset" class="btn">↩️ Alles zurücksetzen</button>
+  <p class="tip">Tipp: Die Wand gleichmässig beleuchten und ein bis zwei Schritte davor stehen. Keine grünen Kleider tragen – die werden sonst durchsichtig!</p>
+</section>
+
+<main>
+  <div id="stageWrap">
+    <section id="stage">
+      <canvas id="out" width="960" height="540"></canvas>
+      <div id="flash"></div>
+      <div id="countdown" class="overlay hidden"></div>
+      <div id="recBadge" class="hidden">● <span id="recTime">0:00</span></div>
+      <div id="pickHint" class="hidden">👆 Tippe auf die grüne Wand</div>
+      <div id="noGreen" class="hidden">🟩 Keine grüne Wand gefunden – der Hintergrund erscheint nur dort, wo es grün ist.<br><button id="btnNoGreenHelp" class="btn">🎯 Wandfarbe antippen</button> <button id="btnNoGreenReset" class="btn">↩️ Zurücksetzen</button></div>
+      <div id="smBadge" class="hidden">🧩 Stop Motion · <span id="smCount">0</span> Bilder</div>
+      <div id="smBusy" class="overlay hidden"></div>
+      <div id="start" class="overlay">
+        <ol>
+          <li>Stell dich vor eine grüne Wand oder ein grünes Tuch.</li>
+          <li>Such dir oben bei 🌄 Hintergrund einen Hintergrund aus.</li>
+          <li>Mach ein Foto 📸 oder einen Film 🎬!</li>
+        </ol>
+        <button id="btnStart" class="big">📷 Kamera starten</button>
+        <p id="err" class="hidden"></p>
+      </div>
+    </section>
+
+    <section id="controls">
+      <button id="btnPhoto" class="ctl photo" disabled>📸<span>Foto</span></button>
+      <button id="btnRec" class="ctl rec" disabled>🎬<span id="recLbl">Film</span></button>
+      <button id="btnSM" class="ctl sm">🧩<span>Stop Motion</span></button>
+      <button id="btnFlip" class="ctl small" disabled>🔄<span>Kamera</span></button>
+    </section>
+
+    <section id="smControls" class="hidden" style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:14px">
+      <button id="smShot" class="ctl photo">📸<span>Bild</span></button>
+      <button id="smPlay" class="ctl sm">👀<span>Vorschau</span></button>
+      <button id="smSave" class="ctl rec">💾<span>Film speichern</span></button>
+      <button id="smFlip" class="ctl small">🔄<span>Kamera</span></button>
+      <button id="smExit" class="ctl small">🚪<span>Fertig</span></button>
+    </section>
+
+    <section id="smPanel" class="card hidden" style="margin-top:14px">
+      <h2>🎞️ Bildspur</h2>
+      <div id="smStrip"><span id="smEmpty">Noch keine Bilder. Drück auf 📸 Bild – bewege deine Figur ein kleines Stück – und wieder 📸!</span></div>
+      <div class="row">
+        <label>Tempo: <span id="fpsLbl">6</span> Bilder pro Sekunde
+          <input type="range" id="fps" min="1" max="15" value="6"></label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="keyOn" checked>Greenscreen an</label>
+        <label><input type="checkbox" id="onion" checked>Letztes Bild durchscheinen lassen</label>
+      </div>
+      <div class="row">
+        <button id="smLeft" class="btn">⬅️ Nach vorne</button>
+        <button id="smRight" class="btn">➡️ Nach hinten</button>
+        <button id="smDup" class="btn">📑 Bild verdoppeln</button>
+        <button id="smDel" class="btn">🗑️ Bild löschen</button>
+        <button id="smClear" class="btn danger">🧹 Alles neu</button>
+      </div>
+      <p class="tip">Tippe ein Bild in der Spur an, um es auszuwählen (gelb). Dann wirken Verschieben, Verdoppeln und Löschen auf dieses Bild, und neue Bilder werden direkt <b>danach</b> eingefügt. Ohne Auswahl kommt alles ans Ende. Die Bildspur bleibt gespeichert, auch wenn du den Browser schliesst. Die Leertaste nimmt auch ein Bild auf.</p>
+    </section>
+  </div>
+</main>
+
+<dialog id="gallery">
+  <div class="dlgHead"><h2>🖼️ Meine Galerie</h2><button class="pill" data-close>✕ Schliessen</button></div>
+  <p class="tip" style="padding:0 18px">Alles bleibt nur auf diesem Gerät gespeichert.</p>
+  <div id="galGrid"></div>
+  <p id="galEmpty" class="hidden">Noch nichts gespeichert. Mach dein erstes Foto! 📸</p>
+</dialog>
+
+<dialog id="viewer">
+  <div class="dlgHead"><h2 id="viewTitle">Ansehen</h2><button class="pill" data-close>✕ Schliessen</button></div>
+  <div id="viewMedia"></div>
+  <div id="viewBtns">
+    <button id="vTeacher" class="btn" style="background:var(--green)">🧑‍🏫 An Lehrperson senden</button>
+    <button id="vPhotos" class="btn">🖼️ In Fotos sichern</button>
+    <button id="vDelete" class="btn danger">🗑️ Löschen</button>
+  </div>
+  <p id="vSent" class="tip hidden" style="text-align:center;padding:0 18px 16px;margin:0"></p>
+</dialog>
+
+<dialog id="teacherHelp">
+  <div class="dlgHead"><h2>😕 Senden hat nicht geklappt</h2><button class="pill" data-close>✕ Schliessen</button></div>
+  <div style="padding:0 18px 20px">
+    <p>Prüfe, ob das iPad mit dem Internet verbunden ist. Wenn es dann immer noch nicht geht, kannst du die Datei so von Hand schicken:</p>
+    <ol style="line-height:1.6">
+      <li>Tippe auf <b>In Fotos sichern</b>.</li>
+      <li>Tippe auf <b>Ordner der Lehrperson öffnen</b>.</li>
+      <li>Dort auf <b>Hochladen</b> tippen und dein Bild oder deinen Film aus den Fotos wählen.</li>
+    </ol>
+    <button id="thPhotos" class="btn">🖼️ In Fotos sichern</button>
+    <button id="thOpen" class="btn" style="background:var(--green)">📂 Ordner der Lehrperson öffnen</button>
+    <button id="thRetry" class="btn">🔁 Nochmals versuchen</button>
+  </div>
+</dialog>
+
+<dialog id="smPreview">
+  <div class="dlgHead"><h2>👀 Vorschau – so wird dein Film</h2><button class="pill" data-close>✕ Zurück zur Bildspur</button></div>
+  <div id="pvWrap"><canvas id="pv" width="960" height="540"></canvas><div id="pvInfo"></div></div>
+  <div id="pvCtl">
+    <input type="range" id="pvSeek" min="0" max="0" value="0" aria-label="Bild wählen">
+    <div class="row">
+      <button id="pvPlay" class="btn">⏸️ Pause</button>
+      <label><input type="checkbox" id="pvLoop" checked>Immer wieder abspielen</label>
+      <label>Tempo: <span id="pvFpsLbl">6</span> Bilder/Sek. <input type="range" id="pvFps" min="1" max="15" value="6"></label>
+      <span id="pvDur" class="tip"></span>
+    </div>
+    <div class="row">
+      <button id="pvEdit" class="btn">✏️ Dieses Bild bearbeiten</button>
+      <button id="pvSave" class="btn" style="background:var(--red)">💾 Film speichern</button>
+    </div>
+  </div>
+</dialog>
+
+<input type="file" id="fileBg" accept="image/*" hidden>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const W = 960, H = 540;
+const $ = id => document.getElementById(id);
+const out = $('out'), octx = out.getContext('2d');
+const proc = document.createElement('canvas'); proc.width = W; proc.height = H;
+const pctx = proc.getContext('2d', { willReadFrequently: true });
+const bgCanvas = document.createElement('canvas'); bgCanvas.width = W; bgCanvas.height = H;
+const bctx = bgCanvas.getContext('2d');
+const video = document.createElement('video');
+video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
+
+let facing = 'user', vStream = null, aTrack = null, camOn = false;
+let pickMode = false, pendingPick = null, busy = false;
+const S = { tol: 50, soft: 22, mirror: true, timer: true, fps: 6, keyOn: true, onion: true };
+const comp = document.createElement('canvas'); comp.width = W; comp.height = H;
+const cctx = comp.getContext('2d');
+let playImg = null;               // wenn gesetzt: Stop-Motion-Wiedergabe statt Kamera
+const sm = { active: false, frames: [], sel: -1, playing: false, stopReq: false, exporting: false };
+let key = {};
+
+/* ---------- Einstellungen merken ---------- */
+try { Object.assign(S, JSON.parse(localStorage.getItem('gs-settings') || '{}')); } catch (e) {}
+function saveSettings() { try { localStorage.setItem('gs-settings', JSON.stringify(S)); } catch (e) {} }
+$('tol').value = S.tol; $('soft').value = S.soft; $('mirror').checked = S.mirror; $('timer').checked = S.timer;
+$('tol').oninput = e => { S.tol = +e.target.value; saveSettings(); };
+$('soft').oninput = e => { S.soft = +e.target.value; saveSettings(); };
+$('mirror').onchange = e => { S.mirror = e.target.checked; saveSettings(); };
+$('timer').onchange = e => { S.timer = e.target.checked; saveSettings(); };
+
+/* ---------- Farb-Schlüssel ---------- */
+function setKey(r, g, b) {
+  key = {
+    cb: -0.168736 * r - 0.331264 * g + 0.5 * b,
+    cr: 0.5 * r - 0.418688 * g - 0.081312 * b,
+    green: g > r && g > b, blue: b > r && b > g
+  };
+}
+setKey(0, 255, 0);
+
+/* ---------- Zeichnen ---------- */
+function drawCover(ctx, src, sw, sh, w, h, mirror) {
+  const s = Math.max(w / sw, h / sh), dw = sw * s, dh = sh * s;
+  ctx.save();
+  if (mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
+// Zeigt einen Hinweis, wenn im Kamerabild kaum Grün gefunden wird (dann sieht man den Hintergrund nicht)
+let noGreenSince = 0;
+function checkGreen(ratio) {
+  const now = performance.now();
+  if (ratio >= 0.03) noGreenSince = 0; else if (!noGreenSince) noGreenSince = now;
+  $('noGreen').classList.toggle('hidden', !noGreenSince || now - noGreenSince < 1500 || pickMode);
+}
+function loop() {
+  if (playImg) {
+    octx.drawImage(playImg, 0, 0, W, H);
+  } else if (camOn && video.readyState >= 2 && video.videoWidth) {
+    pctx.clearRect(0, 0, W, H);
+    drawCover(pctx, video, video.videoWidth, video.videoHeight, W, H, S.mirror && facing === 'user');
+    if (sm.active && !S.keyOn) {          // nur in Stop Motion ausschaltbar
+      cctx.drawImage(proc, 0, 0); noGreenSince = 0; $('noGreen').classList.add('hidden');
+    } else {
+    const img = pctx.getImageData(0, 0, W, H), d = img.data;
+    if (pendingPick) {
+      const i = (pendingPick.y * W + pendingPick.x) * 4;
+      // Mittelwert über 5x5 Pixel für stabilere Farbe
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = Math.min(W - 1, Math.max(0, pendingPick.x + dx)), y = Math.min(H - 1, Math.max(0, pendingPick.y + dy));
+        const j = (y * W + x) * 4; r += d[j]; g += d[j + 1]; b += d[j + 2]; n++;
+      }
+      setKey(r / n, g / n, b / n); pendingPick = null; toast('🎯 Farbe gewählt!');
+    }
+    const t1 = S.tol, t2 = S.tol + S.soft, inv = 255 / (t2 - t1), kcb = key.cb, kcr = key.cr;
+    const spillG = key.green, spillB = key.blue, spillLim = t2 + 40;
+    let clear = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const cb = -0.168736 * r - 0.331264 * g + 0.5 * b - kcb;
+      const cr = 0.5 * r - 0.418688 * g - 0.081312 * b - kcr;
+      const dist = Math.sqrt(cb * cb + cr * cr);
+      let a;
+      if (dist <= t1) a = 0; else if (dist >= t2) a = 255; else a = (dist - t1) * inv;
+      if (a > 0 && dist < spillLim) {          // grünen Schimmer an den Rändern entfernen
+        if (spillG) { const m = r > b ? r : b; if (g > m) d[i + 1] = m; }
+        else if (spillB) { const m = r > g ? r : g; if (b > m) d[i + 2] = m; }
+      }
+      d[i + 3] = a; if (a < 128) clear++;
+    }
+    checkGreen(clear / (W * H));
+    pctx.putImageData(img, 0, 0);
+    cctx.drawImage(bgCanvas, 0, 0);
+    cctx.drawImage(proc, 0, 0);
+    }
+    octx.drawImage(comp, 0, 0);
+    // Zwiebelhaut: letztes Stop-Motion-Bild halb durchsichtig darüber (nur Anzeige, nicht im Foto)
+    if (sm.active && S.onion && sm.frames.length) {
+      octx.globalAlpha = .35; octx.drawImage(sm.frames[smTarget()].img, 0, 0, W, H); octx.globalAlpha = 1;
+    }
+  } else {
+    octx.drawImage(bgCanvas, 0, 0);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Hintergründe ---------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function grad(c, h, stops) { const g = c.createLinearGradient(0, 0, 0, h); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; }
+function circle(c, x, y, r, fill) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+function cloud(c, x, y, s) { [[0, 0, 1], [-.9, .25, .7], [.9, .25, .75], [.4, -.4, .7], [-.4, -.3, .6]].forEach(([dx, dy, r]) => circle(c, x + dx * s, y + dy * s, r * s, 'rgba(255,255,255,.95)')); }
+
+const BUILTIN = [
+  { name: 'Weltall', draw(c, w, h) {
+    c.fillStyle = grad(c, h, ['#05021a', '#1a0838', '#2a0b4d']); c.fillRect(0, 0, w, h);
+    const R = rng(7); for (let i = 0; i < 260; i++) circle(c, R() * w, R() * h, (R() * 1.6 + .4) * w / 960, `rgba(255,255,255,${R() * .8 + .2})`);
+    const px = w * .76, py = h * .33, pr = h * .17;
+    const pg = c.createRadialGradient(px - pr * .4, py - pr * .4, pr * .1, px, py, pr); pg.addColorStop(0, '#ffd27a'); pg.addColorStop(1, '#c8452a');
+    circle(c, px, py, pr, pg);
+    c.strokeStyle = 'rgba(255,225,170,.85)'; c.lineWidth = h * .014; c.beginPath(); c.ellipse(px, py, pr * 1.75, pr * .38, -.3, 0, Math.PI * 2); c.stroke();
+    circle(c, w * .14, h * .78, h * .085, '#cfd3e0'); circle(c, w * .125, h * .76, h * .018, '#aab0c2'); circle(c, w * .16, h * .81, h * .012, '#aab0c2');
+  } },
+  { name: 'Strand', draw(c, w, h) {
+    c.fillStyle = grad(c, h * .55, ['#3fb4f0', '#bde8ff']); c.fillRect(0, 0, w, h * .55);
+    circle(c, w * .82, h * .2, h * .09, '#ffe14d');
+    cloud(c, w * .2, h * .18, h * .05); cloud(c, w * .55, h * .12, h * .04);
+    c.fillStyle = '#0a8fd1'; c.fillRect(0, h * .5, w, h * .22);
+    c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 6; i++) c.fillRect(((i * 173) % w), h * (.54 + (i % 3) * .05), w * .12, h * .006);
+    c.fillStyle = '#f7d896'; c.beginPath(); c.moveTo(0, h * .72); c.quadraticCurveTo(w * .5, h * .66, w, h * .72); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = h * .025; c.beginPath(); c.moveTo(w * .1, h); c.quadraticCurveTo(w * .14, h * .7, w * .09, h * .42); c.stroke();
+    c.fillStyle = '#2f9e44'; for (let a = 0; a < 5; a++) { c.save(); c.translate(w * .09, h * .42); c.rotate(-2.6 + a * .55); c.beginPath(); c.ellipse(h * .12, 0, h * .13, h * .035, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+  } },
+  { name: 'Unterwasser', draw(c, w, h) {
+    c.fillStyle = grad(c, h, ['#19c3e6', '#0b6fa8', '#063a6b']); c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 5; i++) { const x = w * (.1 + i * .2); c.beginPath(); c.moveTo(x, 0); c.lineTo(x + w * .08, 0); c.lineTo(x + w * .2, h); c.lineTo(x + w * .04, h); c.fill(); }
+    c.fillStyle = '#d9c38a'; c.beginPath(); c.moveTo(0, h * .88); c.quadraticCurveTo(w * .5, h * .8, w, h * .9); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    const R = rng(3); c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = Math.max(1, w / 600);
+    for (let i = 0; i < 25; i++) { c.beginPath(); c.arc(R() * w, R() * h * .85, (R() * 8 + 3) * w / 960, 0, Math.PI * 2); c.stroke(); }
+    const fish = (x, y, s, col, dir) => { c.save(); c.translate(x, y); c.scale(dir, 1); c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, s, s * .55, 0, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(-s * .8, 0); c.lineTo(-s * 1.5, -s * .5); c.lineTo(-s * 1.5, s * .5); c.fill(); circle(c, s * .5, -s * .12, s * .1, '#111'); c.restore(); };
+    fish(w * .2, h * .3, h * .05, '#ff8a3d', 1); fish(w * .8, h * .55, h * .06, '#ffd23f', -1); fish(w * .6, h * .22, h * .035, '#ff5d8f', -1);
+    c.fillStyle = '#ff6f61'; for (let i = 0; i < 3; i++) { const x = w * (.75 + i * .06); c.beginPath(); c.ellipse(x, h * .86, h * .025, h * .09, 0, 0, Math.PI * 2); c.fill(); }
+  } },
+  { name: 'Vulkan', draw(c, w, h) {
+    c.fillStyle = grad(c, h, ['#3b1029', '#a8322d', '#ff8a47']); c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(90,80,90,.75)'; [[.5, .18, .1], [.44, .1, .08], [.57, .07, .07], [.5, .02, .06]].forEach(([x, y, r]) => circle(c, w * x, h * y, h * r, 'rgba(90,80,90,.75)'));
+    c.fillStyle = '#2b1d1d'; c.beginPath(); c.moveTo(w * .12, h); c.lineTo(w * .43, h * .32); c.lineTo(w * .57, h * .32); c.lineTo(w * .88, h); c.fill();
+    c.fillStyle = '#ff5a1f'; c.beginPath(); c.moveTo(w * .43, h * .32); c.lineTo(w * .57, h * .32); c.lineTo(w * .53, h * .4); c.lineTo(w * .55, h * .62); c.lineTo(w * .5, h * .75); c.lineTo(w * .51, h * .5); c.lineTo(w * .46, h * .4); c.fill();
+    circle(c, w * .5, h * .3, h * .05, '#ffb000');
+    c.fillStyle = '#1a1212'; c.fillRect(0, h * .92, w, h * .08);
+  } },
+  { name: 'Winter', draw(c, w, h) {
+    c.fillStyle = grad(c, h, ['#8ccaf7', '#e6f5ff']); c.fillRect(0, 0, w, h);
+    c.fillStyle = '#9fb3c8'; c.beginPath(); c.moveTo(0, h * .7); c.lineTo(w * .25, h * .25); c.lineTo(w * .45, h * .6); c.lineTo(w * .65, h * .2); c.lineTo(w, h * .65); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    c.fillStyle = '#fff'; [[.25, .25], [.65, .2]].forEach(([x, y]) => { c.beginPath(); c.moveTo(w * x, h * y); c.lineTo(w * (x - .07), h * (y + .14)); c.lineTo(w * (x + .07), h * (y + .14)); c.fill(); });
+    c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, h * .8); c.quadraticCurveTo(w * .3, h * .65, w * .6, h * .8); c.quadraticCurveTo(w * .8, h * .9, w, h * .78); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    const R = rng(11); for (let i = 0; i < 120; i++) circle(c, R() * w, R() * h, (R() * 3 + 1) * w / 960, 'rgba(255,255,255,.9)');
+  } },
+  { name: 'Regenbogen', draw(c, w, h) {
+    c.fillStyle = grad(c, h, ['#5ec8ff', '#d4f1ff']); c.fillRect(0, 0, w, h);
+    ['#ff4d4d', '#ff9f1c', '#ffe14d', '#4cd964', '#3fa9ff', '#8a5cf6'].forEach((col, i) => { c.strokeStyle = col; c.lineWidth = h * .035; c.beginPath(); c.arc(w * .5, h * .95, h * (.62 - i * .035), Math.PI, 0); c.stroke(); });
+    cloud(c, w * .2, h * .8, h * .07); cloud(c, w * .8, h * .8, h * .07); cloud(c, w * .45, h * .15, h * .04);
+    c.fillStyle = '#6cc24a'; c.beginPath(); c.moveTo(0, h * .85); c.quadraticCurveTo(w * .5, h * .75, w, h * .85); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    const R = rng(5); ['#ff5d8f', '#ffd23f', '#fff'].forEach(col => { for (let i = 0; i < 12; i++) circle(c, R() * w, h * (.88 + R() * .1), h * .01, col); });
+  } }
+];
+
+let bgItems = [], activeBg = 0;
+function drawBuiltin(i) { bctx.clearRect(0, 0, W, H); BUILTIN[i].draw(bctx, W, H); }
+
+async function renderBgList() {
+  const list = $('bgList'); list.innerHTML = ''; bgItems = [];
+  BUILTIN.forEach((b, i) => {
+    const btn = document.createElement('button'); btn.className = 'bg';
+    const cv = document.createElement('canvas'); cv.width = 240; cv.height = 135; b.draw(cv.getContext('2d'), 240, 135);
+    btn.append(cv); btn.insertAdjacentHTML('beforeend', `<div class="lbl">${b.name}</div>`);
+    const idx = bgItems.length; btn.onclick = () => { selectBg(idx, true); closeDrops(); };
+    list.append(btn); bgItems.push({ el: btn, apply: () => drawBuiltin(i) });
+  });
+  let custom = [];
+  try { custom = await dbAll('bgs'); } catch (e) {}
+  custom.forEach(rec => {
+    const btn = document.createElement('button'); btn.className = 'bg';
+    const url = URL.createObjectURL(rec.blob);
+    btn.innerHTML = `<img alt=""><div class="lbl">Eigenes Bild</div><span class="del" title="Entfernen">✕</span>`;
+    btn.querySelector('img').src = url;
+    const idx = bgItems.length;
+    btn.onclick = async e => {
+      if (e.target.classList.contains('del')) {
+        if (!confirm('Diesen Hintergrund entfernen?')) return;
+        await dbDelete('bgs', rec.id); if (activeBg === idx) activeBg = 0; renderBgList(); return;
+      }
+      selectBg(idx, true); closeDrops();
+    };
+    list.append(btn);
+    bgItems.push({ el: btn, apply: () => new Promise(res => { const im = new Image(); im.onload = () => { bctx.clearRect(0, 0, W, H); drawCover(bctx, im, im.naturalWidth, im.naturalHeight, W, H, false); res(); }; im.src = url; }) });
+  });
+  const add = document.createElement('button'); add.className = 'bg add';
+  add.innerHTML = '➕<div class="lbl">Eigenes Bild</div>'; add.onclick = () => $('fileBg').click();
+  list.append(add);
+  selectBg(Math.min(activeBg, bgItems.length - 1));
+}
+function selectBg(i, fromUser) {
+  if (fromUser && sm.active && !S.keyOn) { S.keyOn = true; $('keyOn').checked = true; saveSettings(); toast('🟩 Greenscreen eingeschaltet'); }
+  activeBg = i; bgItems.forEach((b, j) => b.el.classList.toggle('active', j === i)); bgItems[i].apply(); }
+
+$('fileBg').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const url = URL.createObjectURL(f); const im = new Image();
+  im.onload = async () => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    drawCover(cv.getContext('2d'), im, im.naturalWidth, im.naturalHeight, W, H, false); URL.revokeObjectURL(url);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .9));
+    await dbPut('bgs', { blob, created: Date.now() });
+    activeBg = BUILTIN.length + (await dbAll('bgs')).length - 1;
+    renderBgList(); toast('🌄 Hintergrund hinzugefügt!');
+  };
+  im.onerror = () => toast('😕 Dieses Bild geht leider nicht.');
+  im.src = url;
+};
+
+/* ---------- Speicher (IndexedDB, nur auf diesem Gerät) ---------- */
+const dbP = new Promise((res, rej) => {
+  const r = indexedDB.open('greenscreen-studio', 2);
+  r.onupgradeneeded = () => {
+    const db = r.result;
+    ['media', 'bgs', 'smframes'].forEach(n => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id', autoIncrement: true }); });
+  };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+function dbReq(store, mode, fn) { return dbP.then(db => new Promise((res, rej) => { const t = db.transaction(store, mode); const q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); })); }
+const dbAll = s => dbReq(s, 'readonly', st => st.getAll());
+const dbPut = (s, v) => dbReq(s, 'readwrite', st => st.add(v));
+const dbDelete = (s, id) => dbReq(s, 'readwrite', st => st.delete(id));
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+async function updateCount() { try { $('count').textContent = (await dbAll('media')).length; } catch (e) {} }
+
+/* ---------- Kamera ---------- */
+async function startCamera() {
+  $('err').classList.add('hidden');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return showErr('Dieser Browser kann die Kamera nicht benutzen. Die Seite muss über https:// geöffnet werden.');
+  }
+  try {
+    if (vStream) vStream.getTracks().forEach(t => t.stop());
+    vStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = vStream; await video.play();
+    camOn = true; $('start').classList.add('hidden');
+    ['btnPhoto', 'btnRec', 'btnFlip'].forEach(id => $(id).disabled = false);
+    if (!canRecord) $('btnRec').disabled = true;
+  } catch (e) {
+    showErr('Die Kamera ist blockiert 🙈 Bitte im Browser die Kamera erlauben und nochmals versuchen.');
+  }
+  if (!aTrack) {
+    try { const a = await navigator.mediaDevices.getUserMedia({ audio: true }); aTrack = a.getAudioTracks()[0]; } catch (e) { /* ohne Ton weiter */ }
+  }
+}
+function showErr(msg) { const el = $('err'); el.textContent = msg; el.classList.remove('hidden'); $('start').classList.remove('hidden'); }
+$('btnStart').onclick = startCamera;
+$('btnFlip').onclick = () => { if (rec) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+
+/* ---------- Farbe antippen ---------- */
+$('btnPick').onclick = () => { if (!camOn) return toast('Zuerst die Kamera starten 📷'); closeDrops(); pickMode = true; $('pickHint').classList.remove('hidden'); };
+function resetKeying() {
+  setKey(0, 255, 0); S.tol = 50; S.soft = 22; S.keyOn = true;
+  $('tol').value = S.tol; $('soft').value = S.soft; $('keyOn').checked = true; saveSettings();
+  toast('↩️ Zurückgesetzt: Grün wird entfernt');
+}
+$('btnReset').onclick = resetKeying;
+$('btnNoGreenReset').onclick = resetKeying;
+$('btnNoGreenHelp').onclick = () => $('btnPick').click();
+out.addEventListener('click', e => {
+  if (!pickMode) return;
+  const r = out.getBoundingClientRect();
+  pendingPick = { x: Math.round((e.clientX - r.left) / r.width * (W - 1)), y: Math.round((e.clientY - r.top) / r.height * (H - 1)) };
+  pickMode = false; $('pickHint').classList.add('hidden');
+});
+/* Aufklappmenüs in der oberen Leiste */
+const DROPS = { btnBg: 'bgDrop', btnSettings: 'settings' };
+function closeDrops(except) {
+  Object.entries(DROPS).forEach(([b, d]) => { if (d !== except) { $(d).classList.add('hidden'); $(b).classList.remove('open'); } });
+}
+Object.entries(DROPS).forEach(([b, d]) => {
+  $(b).onclick = e => { e.stopPropagation(); const willOpen = $(d).classList.contains('hidden'); closeDrops(d); $(d).classList.toggle('hidden', !willOpen); $(b).classList.toggle('open', willOpen); };
+  $(d).addEventListener('click', e => e.stopPropagation());
+});
+document.addEventListener('click', () => closeDrops());
+
+/* ---------- Foto ---------- */
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function countdown() {
+  const el = $('countdown'); el.classList.remove('hidden');
+  for (const n of [3, 2, 1]) { el.textContent = n; await sleep(800); }
+  el.classList.add('hidden');
+}
+function flash() { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = .9; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; }); }
+function makeThumb() { const t = document.createElement('canvas'); t.width = 320; t.height = 180; t.getContext('2d').drawImage(out, 0, 0, 320, 180); return t.toDataURL('image/jpeg', .7); }
+
+$('btnPhoto').onclick = async () => {
+  if (busy || rec) return; busy = true;
+  try {
+    if (S.timer) await countdown();
+    flash();
+    const blob = await new Promise(r => comp.toBlob(r, 'image/jpeg', .92));
+    await dbPut('media', { type: 'photo', blob, thumb: makeThumb(), created: Date.now() });
+    updateCount(); toast('📸 Foto gespeichert!');
+  } catch (e) { toast('😕 Speichern hat nicht geklappt'); }
+  busy = false;
+};
+
+/* ---------- Film ---------- */
+const canRecord = !!(window.MediaRecorder && out.captureStream);
+let rec = null, chunks = [], recStart = 0, recTimer = null, recThumb = '', recAudio = null;
+const MAX_SEC = 120;
+function pickMime() {
+  const c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  for (const m of c) if (MediaRecorder.isTypeSupported(m)) return m; return '';
+}
+function startRec() {
+  const s = out.captureStream(30);
+  if (aTrack && aTrack.readyState === 'live') { recAudio = aTrack.clone(); s.addTrack(recAudio); }
+  const mime = pickMime();
+  try { rec = new MediaRecorder(s, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined); }
+  catch (e) { rec = new MediaRecorder(s); }
+  chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+    const blob = new Blob(chunks, { type }); const dur = Math.round((Date.now() - recStart) / 1000);
+    if (recAudio) { recAudio.stop(); recAudio = null; }
+    rec = null; setRecUI(false);
+    try { await dbPut('media', { type: 'video', blob, thumb: recThumb, duration: dur, created: Date.now() }); updateCount(); toast('🎬 Film gespeichert!'); }
+    catch (e) { toast('😕 Film zu gross zum Speichern'); }
+  };
+  recThumb = makeThumb(); recStart = Date.now(); rec.start(1000); setRecUI(true);
+  recTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - recStart) / 1000);
+    $('recTime').textContent = fmt(sec) + ' / ' + fmt(MAX_SEC);
+    if (sec >= MAX_SEC) stopRec();
+  }, 250);
+}
+function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); clearInterval(recTimer); }
+function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function setRecUI(on) {
+  $('btnRec').classList.toggle('on', on); $('recLbl').textContent = on ? 'Stopp' : 'Film';
+  $('btnRec').firstChild.textContent = on ? '⏹️' : '🎬';
+  $('recBadge').classList.toggle('hidden', !on); $('recTime').textContent = '0:00';
+  $('btnPhoto').disabled = on; $('btnFlip').disabled = on;
+}
+$('btnRec').onclick = async () => {
+  if (rec) return stopRec();
+  if (busy) return; busy = true;
+  await countdown(); startRec(); busy = false;
+};
+
+/* ---------- Galerie ---------- */
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+let viewUrl = null, viewRec = null;
+$('btnGallery').onclick = openGallery;
+async function openGallery() {
+  const items = (await dbAll('media')).sort((a, b) => b.created - a.created);
+  const grid = $('galGrid'); grid.innerHTML = '';
+  $('galEmpty').classList.toggle('hidden', items.length > 0);
+  items.forEach(it => {
+    const b = document.createElement('button'); b.className = 'item';
+    const label = it.type === 'photo' ? '📸 Foto' : (it.kind === 'stopmotion' ? '🧩 ' : '🎬 ') + fmt(it.duration || 0);
+    b.innerHTML = `<img alt=""><span class="badge">${label}</span>` + (it.sentAt ? '<span class="badge" style="left:auto;right:6px;top:6px;bottom:auto;background:var(--green)">✅ gesendet</span>' : '');
+    b.querySelector('img').src = it.thumb; b.onclick = () => openViewer(it);
+    grid.append(b);
+  });
+  if (!$('gallery').open) $('gallery').showModal();
+}
+function fileName(it) {
+  const d = new Date(it.created), p = n => String(n).padStart(2, '0');
+  const ext = it.type === 'photo' ? 'jpg' : (it.blob.type.includes('mp4') ? 'mp4' : 'webm');
+  const what = it.type === 'photo' ? 'foto' : (it.kind === 'stopmotion' ? 'stopmotion' : 'film');
+  return `${what}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+}
+function openViewer(it) {
+  viewRec = it; if (viewUrl) URL.revokeObjectURL(viewUrl); viewUrl = URL.createObjectURL(it.blob);
+  const m = $('viewMedia'); m.innerHTML = '';
+  if (it.type === 'photo') {
+    const im = document.createElement('img'); im.alt = 'Foto'; im.src = viewUrl; m.append(im);
+    // als data-URL, damit «Zu Fotos hinzufügen» beim langen Drücken zuverlässig funktioniert
+    const fr = new FileReader(); fr.onload = () => { if (viewRec === it) im.src = fr.result; }; fr.readAsDataURL(it.blob); $('viewTitle').textContent = '📸 Foto'; }
+  else { const v = document.createElement('video'); v.src = viewUrl; v.controls = true; v.playsInline = true; v.autoplay = true; m.append(v); $('viewTitle').textContent = it.kind === 'stopmotion' ? '🧩 Stop-Motion-Film' : '🎬 Film'; }
+  showSent(it);
+  $('viewer').showModal();
+}
+function showSent(it) {
+  const el = $('vSent');
+  if (it.sentAt) { el.textContent = `✅ Schon an die Lehrperson gesendet (${new Date(it.sentAt).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}, Name: ${it.sentAs || '–'})`; el.classList.remove('hidden'); }
+  else el.classList.add('hidden');
+}
+$('viewer').addEventListener('close', () => { $('viewMedia').innerHTML = ''; if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = null; } });
+
+function curFile() { return new File([viewRec.blob], fileName(viewRec), { type: viewRec.blob.type }); }
+function canShareFile(f) { return !!(navigator.canShare && navigator.canShare({ files: [f] })); }
+function download() { const a = document.createElement('a'); a.href = viewUrl; a.download = fileName(viewRec); document.body.append(a); a.click(); a.remove(); }
+
+// In Fotos sichern.
+// Fotos: lange auf das Bild drücken → «Zu Fotos hinzufügen» (geht ohne Teilen-Funktion).
+// Filme: Webseiten dürfen Videos nur über das iPad-Menü «Video sichern» in Fotos ablegen.
+function saveToPhotos() {
+  if ($('teacherHelp').open) $('teacherHelp').close();
+  if (viewRec.type === 'photo') {
+    const im = $('viewMedia').querySelector('img');
+    if (im) { im.classList.remove('pulse'); void im.offsetWidth; im.classList.add('pulse'); }
+    toast('👆 Finger lange auf das Bild halten → «Zu Fotos hinzufügen»', 7000);
+    return;
+  }
+  const f = curFile();
+  if (canShareFile(f)) {
+    toast('👉 Tippe auf «Video sichern»', 6000);
+    navigator.share({ files: [f] }).catch(() => {});
+  } else { download(); toast('⬇️ Film in «Dateien → Downloads» gespeichert', 5000); }
+}
+$('vPhotos').onclick = saveToPhotos;
+$('thPhotos').onclick = saveToPhotos;
+
+/* ---------- Mit Lehrperson teilen (Nextcloud-Freigabe) ---------- */
+// Link der Lehrperson: https://eli.it.tabdigital.cloud/s/7Ac3pmCB7N8qtiz
+// Die Freigabe muss in Nextcloud «Hochladen erlauben» bzw. «Dateien ablegen» haben.
+const TEACHER = {
+  server: 'https://eli.it.tabdigital.cloud',
+  token: '7Ac3pmCB7N8qtiz',
+  password: ''              // nur ausfüllen, falls die Freigabe ein Passwort hat
+};
+const shareLink = () => `${TEACHER.server}/s/${TEACHER.token}`;
+
+async function uploadToTeacher(blob, name) {
+  const enc = encodeURIComponent(name);
+  const basic = 'Basic ' + btoa(TEACHER.token + ':' + TEACHER.password);
+  const tries = [
+    // neuere Nextcloud-Versionen
+    { url: `${TEACHER.server}/public.php/dav/files/${TEACHER.token}/${enc}`,
+      headers: Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, TEACHER.password ? { Authorization: basic } : {}) },
+    // ältere Nextcloud-Versionen
+    { url: `${TEACHER.server}/public.php/webdav/${enc}`,
+      headers: { 'X-Requested-With': 'XMLHttpRequest', Authorization: basic } }
+  ];
+  for (const t of tries) {
+    try {
+      const r = await fetch(t.url, { method: 'PUT', headers: t.headers, body: blob, mode: 'cors', credentials: 'omit' });
+      if (r.ok) return true;
+    } catch (e) { /* Netzwerk- oder CORS-Fehler → nächste Variante */ }
+  }
+  return false;
+}
+function cleanName(s) {
+  return (s || '').trim().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, '-').slice(0, 30);
+}
+async function sendToTeacher() {
+  if (!viewRec) return;
+  let last = ''; try { last = localStorage.getItem('gs-name') || ''; } catch (e) {}
+  const input = prompt('Wie heisst du? Dann weiss deine Lehrperson, von wem das ist.', last);
+  if (input === null) return;
+  const name = cleanName(input);
+  if (!name) return toast('Bitte deinen Namen eingeben ✏️');
+  try { localStorage.setItem('gs-name', input.trim()); } catch (e) {}
+  const btn = $('vTeacher'); btn.disabled = true; btn.textContent = '⏳ Wird gesendet…';
+  const ok = await uploadToTeacher(viewRec.blob, `${name}_${fileName(viewRec)}`);
+  btn.disabled = false; btn.textContent = '🧑‍🏫 An Lehrperson senden';
+  if (ok) {
+    viewRec.sentAt = Date.now(); viewRec.sentAs = input.trim();
+    await dbReq('media', 'readwrite', st => st.put(viewRec));
+    showSent(viewRec); toast('✅ An die Lehrperson gesendet!', 3000);
+  } else {
+    $('teacherHelp').showModal();
+  }
+}
+$('vTeacher').onclick = sendToTeacher;
+$('thRetry').onclick = () => { $('teacherHelp').close(); sendToTeacher(); };
+$('thOpen').onclick = () => window.open(shareLink(), '_blank');
+$('vDelete').onclick = async () => {
+  if (!confirm('Wirklich löschen? Das kann man nicht rückgängig machen.')) return;
+  await dbDelete('media', viewRec.id); $('viewer').close(); updateCount(); openGallery(); toast('🗑️ Gelöscht');
+};
+
+/* ---------- Stop Motion ---------- */
+$('fps').value = S.fps; $('fpsLbl').textContent = S.fps; $('keyOn').checked = S.keyOn; $('onion').checked = S.onion;
+$('fps').oninput = e => { S.fps = +e.target.value; $('fpsLbl').textContent = S.fps; saveSettings(); };
+$('keyOn').onchange = e => { S.keyOn = e.target.checked; saveSettings(); };
+$('onion').onchange = e => { S.onion = e.target.checked; saveSettings(); };
+
+function loadImg(blob) {
+  return new Promise((res, rej) => { const url = URL.createObjectURL(blob); const im = new Image(); im.onload = () => res({ img: im, url }); im.onerror = rej; im.src = url; });
+}
+async function smLoad() {
+  try {
+    const recs = (await dbAll('smframes')).sort((a, b) => a.pos - b.pos);
+    for (const r of recs) { const { img, url } = await loadImg(r.blob); sm.frames.push({ id: r.id, pos: r.pos, blob: r.blob, img, url }); }
+  } catch (e) {}
+  smRender();
+}
+// Positionen neu speichern, damit die Reihenfolge nach Einfügen/Löschen stimmt
+async function smSaveOrder() {
+  await dbReq('smframes', 'readwrite', st => { sm.frames.forEach((f, i) => { f.pos = i; st.put({ id: f.id, pos: i, blob: f.blob }); }); });
+}
+function smRender() {
+  const strip = $('smStrip');
+  strip.querySelectorAll('.frame').forEach(e => e.remove());
+  $('smEmpty').classList.toggle('hidden', sm.frames.length > 0);
+  sm.frames.forEach((f, i) => {
+    const b = document.createElement('button'); b.className = 'frame' + (i === sm.sel ? ' sel' : '');
+    b.innerHTML = `<img alt=""><span class="no">${i + 1}</span>`; b.querySelector('img').src = f.url;
+    b.onclick = () => { if (sm.playing) return; sm.sel = sm.sel === i ? -1 : i; smRender(); };
+    strip.append(b);
+  });
+  $('smCount').textContent = sm.frames.length;
+}
+function smScrollEnd() { const s = $('smStrip'); s.scrollLeft = s.scrollWidth; }
+function smTarget() { return sm.sel >= 0 && sm.sel < sm.frames.length ? sm.sel : sm.frames.length - 1; }
+function smScrollToSel() { const el = $('smStrip').querySelectorAll('.frame')[sm.sel]; if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+
+function smEnter() {
+  if (rec) return;
+  sm.active = true;
+  $('controls').classList.add('hidden'); $('smControls').classList.remove('hidden');
+  $('smPanel').classList.remove('hidden'); $('smBadge').classList.remove('hidden');
+  if (!camOn) startCamera();
+  smRender(); smScrollEnd();
+}
+function smExit() {
+  if (sm.exporting) return;
+  sm.stopReq = true; sm.active = false; playImg = null;
+  $('controls').classList.remove('hidden'); $('smControls').classList.add('hidden');
+  $('smPanel').classList.add('hidden'); $('smBadge').classList.add('hidden');
+}
+$('btnSM').onclick = smEnter;
+$('smExit').onclick = smExit;
+$('smFlip').onclick = () => { if (sm.playing) return; facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+
+async function smShot() {
+  if (!sm.active || sm.playing || busy) return;
+  if (!camOn) return toast('Zuerst die Kamera starten 📷');
+  busy = true;
+  try {
+    flash();
+    const blob = await new Promise(r => comp.toBlob(r, 'image/jpeg', .9));
+    const { img, url } = await loadImg(blob);
+    const id = await dbPut('smframes', { pos: sm.frames.length, blob });
+    const f = { id, blob, img, url };
+    if (sm.sel >= 0) {                       // nach dem ausgewählten Bild einfügen, Auswahl wandert mit
+      sm.frames.splice(sm.sel + 1, 0, f); sm.sel++; await smSaveOrder(); smRender(); smScrollToSel();
+    } else {
+      sm.frames.push(f); await smSaveOrder(); smRender(); smScrollEnd();
+    }
+  } catch (e) { toast('😕 Bild konnte nicht gespeichert werden'); }
+  busy = false;
+}
+$('smShot').onclick = smShot;
+document.addEventListener('keydown', e => {
+  if (sm.active && e.code === 'Space' && !document.querySelector('dialog[open]')) { e.preventDefault(); smShot(); }
+});
+
+$('smDel').onclick = async () => {
+  if (sm.playing || !sm.frames.length) return;
+  const i = smTarget(), f = sm.frames[i];
+  await dbDelete('smframes', f.id); URL.revokeObjectURL(f.url);
+  sm.frames.splice(i, 1); sm.sel = -1; await smSaveOrder(); smRender(); toast('🗑️ Bild ' + (i + 1) + ' gelöscht');
+};
+$('smDup').onclick = async () => {
+  if (sm.playing || !sm.frames.length) return;
+  const i = smTarget(), f = sm.frames[i];
+  const id = await dbPut('smframes', { pos: i + 1, blob: f.blob });
+  const { img, url } = await loadImg(f.blob);
+  sm.frames.splice(i + 1, 0, { id, blob: f.blob, img, url });
+  sm.sel = sm.sel >= 0 ? i + 1 : -1; await smSaveOrder(); smRender(); toast('📑 Bild ' + (i + 1) + ' verdoppelt');
+};
+async function smMove(dir) {
+  if (sm.playing) return;
+  if (sm.sel < 0) return toast('Zuerst ein Bild in der Spur antippen 👆');
+  const j = sm.sel + dir; if (j < 0 || j >= sm.frames.length) return;
+  [sm.frames[sm.sel], sm.frames[j]] = [sm.frames[j], sm.frames[sm.sel]]; sm.sel = j;
+  await smSaveOrder(); smRender(); smScrollToSel();
+}
+$('smLeft').onclick = () => smMove(-1);
+$('smRight').onclick = () => smMove(1);
+
+$('smClear').onclick = async () => {
+  if (sm.playing || !sm.frames.length) return;
+  if (!confirm('Alle Bilder der Bildspur löschen und neu anfangen? Gespeicherte Filme in der Galerie bleiben.')) return;
+  await dbReq('smframes', 'readwrite', st => st.clear());
+  sm.frames.forEach(f => URL.revokeObjectURL(f.url)); sm.frames = []; sm.sel = -1; smRender();
+};
+
+function smHighlight(i) { $('smStrip').querySelectorAll('.frame').forEach((el, j) => el.classList.toggle('now', j === i)); }
+function setSmBusy(on) { ['smShot', 'smSave', 'smFlip', 'smExit', 'smDel', 'smDup', 'smClear', 'smLeft', 'smRight'].forEach(id => $(id).disabled = on); }
+
+// Spielt die Bildspur ab. loop=true: Vorschau in Endlosschlaufe. recorder: Film wird gleichzeitig aufgenommen.
+function smPlayback({ loop: repeat, onProgress }) {
+  return new Promise(res => {
+    const n = sm.frames.length, fps = S.fps;
+    sm.playing = true; sm.stopReq = false; setSmBusy(true);
+    playImg = sm.frames[0].img; smHighlight(0);
+    const t0 = performance.now(); let last = 0;
+    const iv = setInterval(() => {
+      let i = Math.floor((performance.now() - t0) / 1000 * fps);
+      if (sm.stopReq || (!repeat && i >= n)) {
+        clearInterval(iv); sm.playing = false; if (repeat) playImg = null; smHighlight(-1); setSmBusy(false); res(!sm.stopReq); return;
+      }
+      if (repeat) i %= n;
+      if (i !== last) { playImg = sm.frames[i].img; smHighlight(i); last = i; }
+      if (onProgress) onProgress(Math.min(1, i / n));
+    }, 1000 / 60);
+  });
+}
+/* Vorschau-Fenster: spielt die Bildspur als Film ab, ohne etwas zu speichern */
+const pvctx = $('pv').getContext('2d');
+const pv = { iv: null, i: 0 };
+function pvSyncFps() {
+  $('pvFps').value = S.fps; $('pvFpsLbl').textContent = S.fps; $('fps').value = S.fps; $('fpsLbl').textContent = S.fps;
+  $('pvDur').textContent = `Filmlänge: ${(sm.frames.length / S.fps).toFixed(1).replace('.', ',')} Sekunden`;
+}
+function pvDraw() {
+  const n = sm.frames.length; if (!n) return;
+  pvctx.drawImage(sm.frames[pv.i].img, 0, 0, W, H);
+  $('pvInfo').textContent = `Bild ${pv.i + 1} von ${n}`; $('pvSeek').value = pv.i;
+}
+function pvStop() { clearInterval(pv.iv); pv.iv = null; $('pvPlay').textContent = '▶️ Abspielen'; }
+function pvStart() {
+  pvStop(); const n = sm.frames.length;
+  if (pv.i >= n - 1 && !$('pvLoop').checked) pv.i = 0;
+  $('pvPlay').textContent = '⏸️ Pause';
+  let last = performance.now();
+  pv.iv = setInterval(() => {
+    const now = performance.now(); if (now - last < 1000 / S.fps) return; last = now;
+    pv.i++;
+    if (pv.i >= n) { if ($('pvLoop').checked) pv.i = 0; else { pv.i = n - 1; pvDraw(); pvStop(); return; } }
+    pvDraw();
+  }, 10);
+}
+$('smPlay').onclick = () => {
+  if (sm.exporting) return;
+  if (!sm.frames.length) return toast('Zuerst ein paar Bilder aufnehmen 📸');
+  pv.i = 0; $('pvSeek').max = sm.frames.length - 1; pvSyncFps(); pvDraw();
+  $('smPreview').showModal(); pvStart();
+};
+$('pvPlay').onclick = () => pv.iv ? pvStop() : pvStart();
+$('pvSeek').oninput = e => { pvStop(); pv.i = +e.target.value; pvDraw(); };
+$('pvFps').oninput = e => { S.fps = +e.target.value; saveSettings(); pvSyncFps(); };
+$('pvEdit').onclick = () => { sm.sel = pv.i; $('smPreview').close(); smRender(); smScrollToSel(); toast('✏️ Bild ' + (pv.i + 1) + ' ausgewählt'); };
+$('pvSave').onclick = () => { $('smPreview').close(); $('smSave').click(); };
+$('smPreview').addEventListener('close', pvStop);
+$('fps').addEventListener('input', () => { if ($('smPreview').open) pvSyncFps(); });
+
+$('smSave').onclick = async () => {
+  if (sm.playing || sm.exporting) return;
+  if (sm.frames.length < 2) return toast('Mindestens 2 Bilder aufnehmen 📸');
+  if (!canRecord) return toast('😕 Dieser Browser kann keine Filme erstellen');
+  sm.exporting = true; $('smPlay').disabled = true;
+  const busyEl = $('smBusy'); busyEl.classList.remove('hidden'); busyEl.textContent = '🎞️ Film wird erstellt… 0%';
+  // Vorschaubild für die Galerie
+  const t = document.createElement('canvas'); t.width = 320; t.height = 180; t.getContext('2d').drawImage(sm.frames[0].img, 0, 0, 320, 180);
+  const thumb = t.toDataURL('image/jpeg', .7);
+  playImg = sm.frames[0].img;
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // erstes Bild sicher auf der Leinwand
+  const stream = out.captureStream(30), mime = pickMime();
+  let mr; try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined); } catch (e) { mr = new MediaRecorder(stream); }
+  const parts = []; mr.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  const stopped = new Promise(r => mr.onstop = r);
+  mr.start(500);
+  const ok = await smPlayback({ loop: false, onProgress: p => busyEl.textContent = '🎞️ Film wird erstellt… ' + Math.round(p * 100) + '%' });
+  playImg = sm.frames[sm.frames.length - 1].img;                     // letztes Bild kurz stehen lassen
+  await sleep(Math.max(300, 1000 / S.fps));
+  playImg = null;
+  mr.stop(); await stopped; stream.getTracks().forEach(tr => tr.stop());
+  busyEl.classList.add('hidden'); sm.exporting = false; $('smPlay').disabled = false;
+  if (!ok) return toast('Abgebrochen');
+  try {
+    const blob = new Blob(parts, { type: (mr.mimeType || mime || 'video/webm').split(';')[0] });
+    const dur = Math.round(sm.frames.length / S.fps);
+    await dbPut('media', { type: 'video', kind: 'stopmotion', blob, thumb, duration: dur, created: Date.now() });
+    updateCount(); toast('🎬 Stop-Motion-Film gespeichert!');
+  } catch (e) { return toast('😕 Speichern hat nicht geklappt – die Bildspur bleibt erhalten'); }
+  // Erst jetzt, nach dem Speichern, darf die Bildspur geleert werden – aber nur, wenn man das will
+  await sleep(400);
+  if (confirm('🎬 Dein Film ist in der Galerie!\n\nMöchtest du einen NEUEN Film beginnen?\n\nOK = Bildspur leeren\nAbbrechen = Bildspur behalten und weiter bearbeiten')) {
+    await dbReq('smframes', 'readwrite', st => st.clear());
+    sm.frames.forEach(f => URL.revokeObjectURL(f.url)); sm.frames = []; sm.sel = -1; smRender();
+  }
+};
+
+/* ---------- Kleinkram ---------- */
+let toastT; function toast(msg, ms = 1800) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* Bühne so gross wie möglich, aber Bild + Aufnahme-Knöpfe immer ganz sichtbar, ohne Scrollen */
+function fitStage() {
+  const hdr = document.querySelector('header').getBoundingClientRect().height;
+  const ctlEl = sm.active ? $('smControls') : $('controls');
+  const ctl = ctlEl.getBoundingClientRect().height + 14;          // Knöpfe + Abstand
+  const viewH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const availH = viewH - hdr - ctl - 18;                            // kleiner Rand unten
+  const availW = document.querySelector('main').clientWidth - 28;   // Innenabstand links/rechts
+  $('stage').style.width = Math.max(260, Math.min(availW, availH * 16 / 9)) + 'px';
+}
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', () => setTimeout(fitStage, 300));
+if (window.visualViewport) visualViewport.addEventListener('resize', fitStage);
+['btnSM', 'smExit'].forEach(id => $(id).addEventListener('click', () => setTimeout(fitStage, 0)));
+
+renderBgList(); updateCount(); smLoad(); requestAnimationFrame(loop);
+fitStage(); setTimeout(fitStage, 500);
+</script>
+</body>
+</html>
